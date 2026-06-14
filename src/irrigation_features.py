@@ -64,15 +64,16 @@ def calculate_recent_rain(df: pd.DataFrame, window_hours: int = 24) -> pd.DataFr
     
     for station in df['station_id'].unique():
         mask = df['station_id'] == station
-        station_data = df[mask].copy()
+        station_data = df.loc[mask].sort_values('observation_time').copy()
         
-        # Rolling sum sobre chuva (conversão horas → número de observações)
+        # Rolling por janela temporal real, não por contagem de linhas
         rain_col = 'rain' if 'rain' in df.columns else 'rain_inches_last_hour'
         if rain_col in df.columns:
-            # Assumindo frequência regular (ajustar conforme dados reais)
-            df.loc[mask, 'recent_rain'] = station_data[rain_col].rolling(
-                window=window_hours, min_periods=1
-            ).sum().values
+            station_series = station_data.set_index('observation_time')[rain_col]
+            rolling_rain = station_series.rolling(
+                f'{window_hours}h', min_periods=1
+            ).sum()
+            df.loc[station_data.index, 'recent_rain'] = rolling_rain.values
     
     return df
 

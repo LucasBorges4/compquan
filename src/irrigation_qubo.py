@@ -74,6 +74,7 @@ def build_qubo_matrix(
     P_critical: float = 10.0,
     P_rain: float = 5.0,
     P_capacity: float = 2.0,
+    P_time: float = 0.0,
     max_simultaneous: int = 2
 ) -> np.ndarray:
     """
@@ -91,7 +92,7 @@ def build_qubo_matrix(
         df: DataFrame com features (dryness_score, rain_penalty)
         cost_matrix: Dicionário de custos pre-calculados
         stations, time_windows: Listas de estações e janelas
-        P_critical, P_rain, P_capacity: Pesos de penalidade
+        P_critical, P_rain, P_capacity, P_time: Pesos de penalidade
         max_simultaneous: Máximo de setores simultâneos
     
     Returns:
@@ -122,6 +123,17 @@ def build_qubo_matrix(
             if sw_i == sw_j:
                 Q[i, j] += 2 * P_capacity
                 Q[j, i] += 2 * P_capacity
+
+    # Acoplamento temporal opcional entre janelas consecutivas do mesmo setor
+    if P_time != 0:
+        for station in stations:
+            for t_idx in range(len(time_windows) - 1):
+                tw_current = time_windows[t_idx]
+                tw_next = time_windows[t_idx + 1]
+                i = var_index[(station, tw_current)]
+                j = var_index[(station, tw_next)]
+                Q[i, j] += -P_time
+                Q[j, i] += -P_time
     
     return Q, var_index
 

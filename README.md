@@ -63,21 +63,29 @@ python scripts/final_report.py
 
 ## Formulação QUBO
 
+### Camadas temporais
+- `Δt_medicao`: frequência nativa do sensor, quando disponível
+- `Δt_decisao`: janela agregada usada na otimização
+- `τ_irrigacao`: duração física do evento de irrigação
+
 ### Variáveis
-- `x[i,t] ∈ {0,1}`: irrigar estação `i` na janela `t`
+- `x[i,t] ∈ {0,1}`: iniciar irrigação no setor `i` na janela `t`
+- `d[i,t]`: estado hídrico/deficit do solo no setor `i` na janela `t`
 
 ### Matriz Q
 
 ```
 min x^T Q x
 
-Q[(i,t),(i,t)] = rain_penalty - dryness_score × weight
-Q[(i,t),(j,t)] = 2 × P_capacity  (mesma janela)
+Q[(i,t),(i,t)] = c[i,t] + P_window(i,t) + P_switch
+Q[(i,t),(j,t)] = 2 × P_capacity   (i ≠ j, mesma janela)
+Q[(i,t),(i,t+1)] = -P_continuity + P_memory(i,t)
 ```
 
 ### Interpretação
-- Coeficiente **negativo** → benefício de irrigar (estação seca)
-- Coeficiente **positivo** → penalidade de irrigar (chuva recente)
+- Coeficiente **negativo**: incentivo para irrigar quando o déficit hídrico é alto
+- Coeficiente **positivo**: penalidade para irrigar após chuva, fora da janela preferencial ou acima da capacidade
+- O termo temporal `Q[(i,t),(i,t+1)]` não representa só “persistência”; ele aproxima a memória do solo e reduz alternância artificial entre janelas
 
 ## Resultados
 

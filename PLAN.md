@@ -17,6 +17,7 @@
 - `pressure_in_hg` - Pressão atmosférica
 - `soil_temp_1`, `soil_temp_2`, `soil_temp_3`, `soil_temp_4` - Temperatura do solo (4 profundidades)
 - `soil_moist_1`, `soil_moist_2`, `soil_moist_3`, `soil_moist_4` - Umidade do solo (4 profundidades)
+- `observation_time` deve ser tratado separadamente da janela de decisão; a granularidade original pode não coincidir com a granularidade usada no QUBO
 
 ---
 
@@ -28,7 +29,8 @@
 - Identificar número de estações únicas
 - Determinar intervalo temporal (data início/fim)
 - Contar valores ausentes (`NaN`) por coluna
-- Calcular frequência temporal média das observações
+- Calcular frequência temporal média das observações por estação
+- Identificar a granularidade nativa do sensor e a granularidade agregada da decisão
 
 ### 1.2 Métricas Específicas
 ```python
@@ -60,7 +62,8 @@ frequency = df.groupby('station_id')['observation_time'].apply(
 ### 2.2 Features de Tempo
 - `date` - data extraída
 - `hour` - hora do dia (0-23)
-- `time_window` - janela temporal nativa (floor do timestamp)
+- `native_window` - janela nativa do sensor
+- `time_window` - janela agregada usada na otimização
 
 ### 2.3 Validações
 - Consistência de chuva (valores negativos → 0)
@@ -99,6 +102,8 @@ frequency = df.groupby('station_id')['observation_time'].apply(
 - **Limiar de umidade mínima (`threshold_moist`)**: valor crítico para irrigação
 - **Déficit hídrico**: `threshold_moist - soil_moist_avg` (se positivo)
 - **Risco de ressecamento**: déficit acumulado ao longo do tempo
+- **Janela de decisão**: bloco temporal no qual a variável binária é avaliada
+- **Duração física da irrigação**: tempo real de aplicação de água por setor, que pode atravessar mais de uma janela
 
 ### 4.2 Lógica de Decisão
 ```
@@ -131,6 +136,7 @@ x[i,t] = 0 → não irrigar
 |---------|---------|
 | `cost_it` | `irrigation_need_score + rain_penalty + heat_penalty` |
 | `priority_it` | `dryness_score` (priorizar estações secas) |
+| `memory_it` | função de infiltração, redistribuição e ET usada no acoplamento temporal |
 
 ---
 
@@ -140,6 +146,7 @@ x[i,t] = 0 → não irrigar
 - **n_estações**: 3-4 estações (selecionadas pelas maiores necessidades)
 - **n_janelas**: 3-4 janelas temporais consecutivas
 - **n_qubits**: n_estações × n_janelas = 9-16 qubits
+- **Δt_decisão**: 1h, 3h ou 6h, escolhida para balancear fidelidade e tamanho do problema
 
 ### 6.2 Seleção de Dados
 ```python
@@ -161,7 +168,7 @@ c[station_id, time_window] = irrigation_need_score + rain_penalty
 
 ### 7.1 Função Objetivo Geral
 ```
-min x^T Q x = Σ_i Σ_t c[i,t] · x[i,t] + penalidades
+min x^T Q x = Σ_i Σ_t c[i,t] · x[i,t] + penalidades + acoplamento temporal
 ```
 
 ### 7.2 Componentes da Matriz Q
@@ -184,17 +191,32 @@ Restrição: Σ_i x[i,t] ≤ k_max (máximo de setores simultâneos)
 Penalidade: P_capacity · (Σ_i x[i,t] - k_max)²
 ```
 
+Ao expandir o quadrado, o termo linear precisa entrar no diagonal:
+```
+P_capacity · (Σ_i x[i,t] - k_max)²
+= P_capacity · (Σ_i x[i,t])² - 2k_max P_capacity · Σ_i x[i,t] + const
+```
+
 #### 7.2.4 Penalidade por Chuva Recente
 ```
 Se recent_rain[i,t] > 0:
     Q[(i,t), (i,t)] += P_rain
 ```
 
+#### 7.2.5 Acoplamento Temporal
+```
+Q[(i,t), (i,t+1)] += -P_continuity + P_memory(i,t)
+```
+Esse termo representa continuidade operacional mínima e memória hídrica do solo.
+
 ### 7.3 Formato Final
 ```
-Q = diag(c) + P_capacity · A^T A + P_rain · R
+Q = diag(c) + P_capacity · A^T A + P_rain · R + P_time · T
 ```
-Onde A é matriz de restrição de capacidade e R penalidade por chuva.
+Onde:
+- `A` é a matriz de restrição de capacidade
+- `R` é a penalidade por chuva
+- `T` é o acoplamento temporal entre janelas consecutivas
 
 ---
 
@@ -251,6 +273,7 @@ Onde A é matriz de restrição de capacidade e R penalidade por chuva.
 - **n qubits = n_estações × n_janelas_tempo**
 - Para 10 estações × 7 dias = 70 qubits
 - QAOA fornece aproximação com circuitos logarítmicos
+- Se a janela de decisão cai para 15 min, o número de variáveis cresce muito rápido e o problema deixa de ser prático para instâncias maiores
 
 ### 10.3 Limitações Práticas
 - Simplificação: umidade média = representatividade do perfil
@@ -262,6 +285,7 @@ Onde A é matriz de restrição de capacidade e R penalidade por chuva.
 - Potencial speedup quadrático/logarítmico
 - Robustez a ruído (NISQ era)
 - Escalabilidade para sistemas multi-estação
+- A escolha de `time_window` precisa equilibrar fidelidade física e número de qubits
 
 ### 10.5 Simplificações Agronômicas
 - Umbral de umidade único para todas as estações
