@@ -340,3 +340,28 @@ compquan/
 ├── outputs/       # Insights e figuras
 └── data/          # Cache de dados
 ```
+
+---
+
+## Integração com Dataset Real
+
+Para usar dados reais do Kaggle após configurar credenciais:
+
+```python
+# scripts/run_with_real_data.py (criar)
+from src.irrigation_data import load_kaggle_csv, clean_and_prepare, generate_time_features
+from src.irrigation_features import prepare_all_features
+from src.irrigation_qubo import select_small_instance, build_qubo_matrix
+from src.irrigation_analysis import explore_dataset
+
+df = load_kaggle_csv("dimitriosntentia/whin-data")
+df = clean_and_prepare(df)
+df = generate_time_features(df)
+df = prepare_all_features(df)
+explore_dataset(df)  # Estatísticas reais
+
+instance = select_small_instance(df)
+Q, var_index = build_qubo_matrix(df, ...)
+```
+
+O dataset WHIN está disponível em https://www.kaggle.com/datasets/dimitriosntentia/whin-data

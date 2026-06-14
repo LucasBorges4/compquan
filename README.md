@@ -33,27 +33,32 @@ compquan/
 pip install -r requirements.txt
 ```
 
-## Uso Rápido
+### Configuração Kaggle API
+
+Para baixar o dataset real:
+
+1. Crie conta em https://kaggle.com
+2. Vá em "My Account" → "API" → "Create New Token"
+3. Salve `kaggle.json` em `~/.kaggle/kaggle.json`
+4. Execute: `chmod 600 ~/.kaggle/kaggle.json`
+
+```bash
+kaggle datasets download -d dimitriosntentia/whin-data
+unzip whin-data.zip -d data/
+```
+
+## Uso Rápido (dados reais)
 
 ```python
 from src.irrigation_data import load_kaggle_csv, clean_and_prepare, generate_time_features
 from src.irrigation_features import prepare_all_features
 from src.irrigation_qubo import select_small_instance, build_qubo_matrix
 
-# 1. Carregar dados
+# Carregar dados reais (após config API)
 df = load_kaggle_csv("dimitriosntentia/whin-data")
 
-# 2. Preparar
-df = clean_and_prepare(df)
-df = generate_time_features(df)
-df = prepare_all_features(df)
-
-# 3. Instância QAOA
-instance = select_small_instance(df, n_stations=4, n_time_windows=4)
-Q, var_index = build_qubo_matrix(df, instance, stations, windows)
-
-# 4. Resolver
-solutions = enumerate_all_solutions(Q, 4, 4)
+# Ou usar dados mock para teste
+python scripts/final_report.py
 ```
 
 ## Formulação QUBO
